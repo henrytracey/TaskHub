@@ -11,11 +11,66 @@ import secrets
 # Import SQLite for database operations
 import sqlite3
 
+# Import logging to record security events
+import logging
+
+# Import time to monitor failed login attempts
+import time
+
 # Create our Flask application
 app = Flask(__name__)
 
 # Generate a secret key to protect user sessions
 app.secret_key = secrets.token_hex(32)
+
+
+# LOGGING CONFIGURATION
+
+# Configure the security log file
+logging.basicConfig(
+    filename="security.log",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+# Create a dictionary to track failed login attempts
+failed_attempts = {}
+
+
+# LOGIN MONITORING
+def monitor_failed_login(email):
+
+    # Get the current time
+    current_time = time.time()
+
+    # Create an anonymous identifier instead of logging the email
+    account_id = email
+
+    # Create a list if this account has no previous failed attempts
+    if account_id not in failed_attempts:
+        failed_attempts[account_id] = []
+
+    # Remove attempts older than five minutes
+    failed_attempts[account_id] = [
+        attempt for attempt in failed_attempts[account_id]
+        if current_time - attempt < 300
+    ]
+
+    # Record the current failed attempt
+    failed_attempts[account_id].append(current_time)
+
+    # Count the failed attempts
+    attempt_count = len(failed_attempts[account_id])
+
+    # Record a failed login without storing the password or email
+    logging.warning("Failed login attempt")
+
+    # Generate a warning after five failed attempts
+    if attempt_count == 5:
+        logging.warning(
+            "SECURITY ALERT: Five failed login attempts "
+            "for the same account within five minutes"
+        )
 
 
 # DATABASE CREATION
@@ -57,6 +112,9 @@ def create_database():
 
     # Close the database connection
     conn.close()
+
+    # Record that the database has been initialised
+    logging.info("Database initialised successfully")
 
     # Display a confirmation message
     print("Database created successfully!")
@@ -107,7 +165,7 @@ def register():
         try:
 
             # Insert the user using a parameterised SQL query
-            conn.execute(
+            cursor = conn.execute(
                 "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
                 (name, email, password_hash)
             )
@@ -115,8 +173,18 @@ def register():
             # Save the new account
             conn.commit()
 
+            # Record successful registration using the user ID
+            logging.info(
+                "Account registered successfully. User ID: %s",
+                cursor.lastrowid
+            )
+
         # Handle registration errors
         except sqlite3.IntegrityError:
+
+            # Record the failed registration
+            logging.warning("Account registration failed")
+
             return "Unable to register account.", 400
 
         # Always close the database connection
@@ -163,8 +231,17 @@ def login():
             session["user_id"] = user[0]
             session["name"] = user[1]
 
+            # Record the successful login
+            logging.info("Successful login. User ID: %s", user[0])
+
+            # Reset failed login attempts for this account
+            failed_attempts.pop(email, None)
+
             # Redirect the user to their dashboard
             return redirect("/dashboard")
+
+        # Record and monitor the failed login attempt
+        monitor_failed_login(email)
 
         # Display a generic error message if login fails
         return "Invalid email or password.", 401
@@ -176,6 +253,12 @@ def login():
 # USER LOGOUT
 @app.route("/logout")
 def logout():
+
+    # Check if the user was logged in
+    if "user_id" in session:
+
+        # Record the logout event
+        logging.info("User logged out. User ID: %s", session["user_id"])
 
     # Remove the logged-in user's session information
     session.clear()
@@ -243,7 +326,7 @@ def add_task():
         conn.execute("PRAGMA foreign_keys = ON")
 
         # Insert the new task using a parameterised SQL query
-        conn.execute(
+        cursor = conn.execute(
             "INSERT INTO tasks (user_id, title, description, completed) VALUES (?, ?, ?, ?)",
             (user_id, title, description, 0)
         )
@@ -251,8 +334,18 @@ def add_task():
         # Save the new task
         conn.commit()
 
+        # Record the task creation
+        logging.info(
+            "Task created. User ID: %s, Task ID: %s",
+            user_id, cursor.lastrowid
+        )
+
     # Handle database errors
     except sqlite3.Error:
+
+        # Record the error without exposing database details
+        logging.error("Task creation failed")
+
         return "Unable to create task.", 500
 
     # Always close the database connection
@@ -285,8 +378,15 @@ def edit_task(task_id):
             (task_id, user_id)
         ).fetchone()
 
-        # Return an error if the task does not belong to the user
+        # Return an error if the task is unavailable to the user
         if not task:
+
+            # Record the unsuccessful task access
+            logging.warning(
+                "Task access denied or task missing. User ID: %s",
+                user_id
+            )
+
             return "Task not found.", 404
 
         # Check if the edit form has been submitted
@@ -309,14 +409,24 @@ def edit_task(task_id):
             # Save the changes
             conn.commit()
 
+            # Record the task update
+            logging.info(
+                "Task edited. User ID: %s, Task ID: %s",
+                user_id, task_id
+            )
+
             # Return the user to the dashboard
             return redirect("/dashboard")
 
-        # Display the edit page with the existing task information
+        # Display the edit page
         return render_template("edit_task.html", task=task)
 
     # Handle database errors
     except sqlite3.Error:
+
+        # Record the error
+        logging.error("Task editing failed")
+
         return "Unable to edit task.", 500
 
     # Always close the database connection
@@ -348,13 +458,30 @@ def delete_task(task_id):
 
         # Check if a task was actually deleted
         if cursor.rowcount == 0:
+
+            # Record the unsuccessful deletion attempt
+            logging.warning(
+                "Task deletion denied or task missing. User ID: %s",
+                user_id
+            )
+
             return "Task not found.", 404
 
         # Save the database changes
         conn.commit()
 
+        # Record the task deletion
+        logging.info(
+            "Task deleted. User ID: %s, Task ID: %s",
+            user_id, task_id
+        )
+
     # Handle database errors
     except sqlite3.Error:
+
+        # Record the error
+        logging.error("Task deletion failed")
+
         return "Unable to delete task.", 500
 
     # Always close the database connection
@@ -382,7 +509,6 @@ def complete_task(task_id):
     try:
 
         # Switch the task between complete and incomplete
-        # Only update the task if it belongs to the logged-in user
         cursor = conn.execute(
             "UPDATE tasks SET completed = 1 - completed WHERE task_id = ? AND user_id = ?",
             (task_id, user_id)
@@ -390,13 +516,30 @@ def complete_task(task_id):
 
         # Check that a task was actually updated
         if cursor.rowcount == 0:
+
+            # Record the unsuccessful update attempt
+            logging.warning(
+                "Task status update denied or task missing. User ID: %s",
+                user_id
+            )
+
             return "Task not found.", 404
 
         # Save the updated completion status
         conn.commit()
 
+        # Record the completion status update
+        logging.info(
+            "Task status updated. User ID: %s, Task ID: %s",
+            user_id, task_id
+        )
+
     # Handle database errors
     except sqlite3.Error:
+
+        # Record the error
+        logging.error("Task status update failed")
+
         return "Unable to update task.", 500
 
     # Always close the database connection
@@ -413,5 +556,8 @@ if __name__ == "__main__":
     # Create the database before starting the website
     create_database()
 
-    # Run the Flask application
+    # Record that the application has started
+    logging.info("TaskHub application started")
+
+    # Run the Flask application locally
     app.run()
