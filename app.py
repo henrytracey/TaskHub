@@ -5,7 +5,7 @@ from flask import Flask, render_template, request, redirect, session
 # Import password hashing and verification functions
 from werkzeug.security import generate_password_hash, check_password_hash
 
-# Import secrets for generating a secure session key
+# Import secrets for generating a session key
 import secrets
 
 # Import SQLite for database operations
@@ -28,7 +28,7 @@ app.secret_key = secrets.token_hex(32)
 
 # Configure the security log file
 logging.basicConfig(
-    filename="security.log",
+    filename="insecure_security.log",
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s"
 )
@@ -43,26 +43,23 @@ def monitor_failed_login(email):
     # Get the current time
     current_time = time.time()
 
-    # Create an anonymous identifier instead of logging the email
-    account_id = email
-
-    # Create a list if this account has no previous failed attempts
-    if account_id not in failed_attempts:
-        failed_attempts[account_id] = []
+    # Create a list for new accounts
+    if email not in failed_attempts:
+        failed_attempts[email] = []
 
     # Remove attempts older than five minutes
-    failed_attempts[account_id] = [
-        attempt for attempt in failed_attempts[account_id]
+    failed_attempts[email] = [
+        attempt for attempt in failed_attempts[email]
         if current_time - attempt < 300
     ]
 
     # Record the current failed attempt
-    failed_attempts[account_id].append(current_time)
+    failed_attempts[email].append(current_time)
 
     # Count the failed attempts
-    attempt_count = len(failed_attempts[account_id])
+    attempt_count = len(failed_attempts[email])
 
-    # Record a failed login without storing the password or email
+    # Record the failed login
     logging.warning("Failed login attempt")
 
     # Generate a warning after five failed attempts
@@ -76,8 +73,8 @@ def monitor_failed_login(email):
 # DATABASE CREATION
 def create_database():
 
-    # Connect to the database or create it if it doesn't exist
-    conn = sqlite3.connect("taskhub.db")
+    # Connect to the separate insecure database
+    conn = sqlite3.connect("taskhub_insecure.db")
 
     # Enable foreign key constraints
     conn.execute("PRAGMA foreign_keys = ON")
@@ -113,22 +110,22 @@ def create_database():
     # Close the database connection
     conn.close()
 
-    # Record that the database has been initialised
+    # Record database initialisation
     logging.info("Database initialised successfully")
 
     # Display a confirmation message
-    print("Database created successfully!")
+    print("Insecure demonstration database created successfully!")
 
 
 # HOME PAGE
 @app.route("/")
 def home():
 
-    # Check if the user is already logged in
+    # Check if the user is logged in
     if "user_id" in session:
         return redirect("/dashboard")
 
-    # Otherwise, redirect the user to the login page
+    # Redirect to the login page
     return redirect("/login")
 
 
@@ -152,19 +149,19 @@ def register():
         if "@" not in email:
             return "Invalid email address.", 400
 
-        # Check that the password is at least 10 characters
+        # Check the password length
         if len(password) < 10:
             return "Password must be at least 10 characters.", 400
 
-        # Securely hash the password
+        # Hash the password
         password_hash = generate_password_hash(password)
 
-        # Connect to the database
-        conn = sqlite3.connect("taskhub.db")
+        # Connect to the insecure demonstration database
+        conn = sqlite3.connect("taskhub_insecure.db")
 
         try:
 
-            # Insert the user using a parameterised SQL query
+            # Insert the new user
             cursor = conn.execute(
                 "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
                 (name, email, password_hash)
@@ -173,7 +170,7 @@ def register():
             # Save the new account
             conn.commit()
 
-            # Record successful registration using the user ID
+            # Record successful registration
             logging.info(
                 "Account registered successfully. User ID: %s",
                 cursor.lastrowid
@@ -187,11 +184,11 @@ def register():
 
             return "Unable to register account.", 400
 
-        # Always close the database connection
+        # Close the database connection
         finally:
             conn.close()
 
-        # Redirect the user to the login page
+        # Redirect to the login page
         return redirect("/login")
 
     # Display the registration page
@@ -205,14 +202,14 @@ def login():
     # Check if the login form has been submitted
     if request.method == "POST":
 
-        # Get the email and password entered by the user
+        # Get the email and password
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
 
         # Connect to the database
-        conn = sqlite3.connect("taskhub.db")
+        conn = sqlite3.connect("taskhub_insecure.db")
 
-        # Find the user using a parameterised SQL query
+        # Find the user using a parameterised query
         user = conn.execute(
             "SELECT user_id, name, password_hash FROM users WHERE email = ?",
             (email,)
@@ -221,29 +218,29 @@ def login():
         # Close the database connection
         conn.close()
 
-        # Check if the user exists and their password is correct
+        # Check the user's password
         if user and check_password_hash(user[2], password):
 
-            # Clear any previous session information
+            # Clear previous session information
             session.clear()
 
-            # Store the logged-in user's ID and name
+            # Store the user's ID and name
             session["user_id"] = user[0]
             session["name"] = user[1]
 
             # Record the successful login
             logging.info("Successful login. User ID: %s", user[0])
 
-            # Reset failed login attempts for this account
+            # Reset failed login attempts
             failed_attempts.pop(email, None)
 
-            # Redirect the user to their dashboard
+            # Redirect to the dashboard
             return redirect("/dashboard")
 
-        # Record and monitor the failed login attempt
+        # Record the failed login
         monitor_failed_login(email)
 
-        # Display a generic error message if login fails
+        # Display a generic error message
         return "Invalid email or password.", 401
 
     # Display the login page
@@ -254,16 +251,16 @@ def login():
 @app.route("/logout")
 def logout():
 
-    # Check if the user was logged in
+    # Check if the user is logged in
     if "user_id" in session:
 
-        # Record the logout event
+        # Record the logout
         logging.info("User logged out. User ID: %s", session["user_id"])
 
-    # Remove the logged-in user's session information
+    # Remove session information
     session.clear()
 
-    # Redirect the user back to the login page
+    # Redirect to the login page
     return redirect("/login")
 
 
@@ -275,13 +272,13 @@ def dashboard():
     if "user_id" not in session:
         return redirect("/login")
 
-    # Get the logged-in user's ID
+    # Get the user's ID
     user_id = session["user_id"]
 
     # Connect to the database
-    conn = sqlite3.connect("taskhub.db")
+    conn = sqlite3.connect("taskhub_insecure.db")
 
-    # Retrieve only the tasks belonging to the logged-in user
+    # Retrieve the user's tasks
     tasks = conn.execute(
         "SELECT task_id, title, description, completed FROM tasks WHERE user_id = ?",
         (user_id,)
@@ -290,7 +287,7 @@ def dashboard():
     # Close the database connection
     conn.close()
 
-    # Display the dashboard with the user's name and tasks
+    # Display the dashboard
     return render_template(
         "dashboard.html",
         name=session["name"],
@@ -306,35 +303,35 @@ def add_task():
     if "user_id" not in session:
         return redirect("/login")
 
-    # Get the logged-in user's ID
+    # Get the user's ID
     user_id = session["user_id"]
 
-    # Get the title and description from the form
+    # Get the task information
     title = request.form.get("title", "").strip()
     description = request.form.get("description", "").strip()
 
-    # Make sure the task has a title
+    # Check that a title has been entered
     if not title:
         return "Task title is required.", 400
 
     # Connect to the database
-    conn = sqlite3.connect("taskhub.db")
+    conn = sqlite3.connect("taskhub_insecure.db")
 
     try:
 
         # Enable foreign key constraints
         conn.execute("PRAGMA foreign_keys = ON")
 
-        # Insert the new task using a parameterised SQL query
+        # Insert the new task
         cursor = conn.execute(
             "INSERT INTO tasks (user_id, title, description, completed) VALUES (?, ?, ?, ?)",
             (user_id, title, description, 0)
         )
 
-        # Save the new task
+        # Save the task
         conn.commit()
 
-        # Record the task creation
+        # Record task creation
         logging.info(
             "Task created. User ID: %s, Task ID: %s",
             user_id, cursor.lastrowid
@@ -343,16 +340,15 @@ def add_task():
     # Handle database errors
     except sqlite3.Error:
 
-        # Record the error without exposing database details
         logging.error("Task creation failed")
 
         return "Unable to create task.", 500
 
-    # Always close the database connection
+    # Close the database connection
     finally:
         conn.close()
 
-    # Redirect the user back to the dashboard
+    # Redirect to the dashboard
     return redirect("/dashboard")
 
 
@@ -364,43 +360,39 @@ def edit_task(task_id):
     if "user_id" not in session:
         return redirect("/login")
 
-    # Get the logged-in user's ID
+    # Get the user's ID
     user_id = session["user_id"]
 
     # Connect to the database
-    conn = sqlite3.connect("taskhub.db")
+    conn = sqlite3.connect("taskhub_insecure.db")
 
     try:
 
-        # Find the task and check that it belongs to the user
+        # Retrieve the selected task
         task = conn.execute(
             "SELECT task_id, title, description FROM tasks WHERE task_id = ? AND user_id = ?",
             (task_id, user_id)
         ).fetchone()
 
-        # Return an error if the task is unavailable to the user
+        # Check that the task exists
         if not task:
 
-            # Record the unsuccessful task access
-            logging.warning(
-                "Task access denied or task missing. User ID: %s",
-                user_id
-            )
+            logging.warning("Task access denied or task missing")
 
             return "Task not found.", 404
 
-        # Check if the edit form has been submitted
+        # Check if the edit form was submitted
         if request.method == "POST":
 
-            # Get the updated title and description
+            # Get the updated task information
             title = request.form.get("title", "").strip()
             description = request.form.get("description", "").strip()
 
-            # Make sure the title is not empty
+            # Check that the title is not empty
             if not title:
                 return "Task title is required.", 400
 
-            # Update the task using a parameterised SQL query
+            # Update the task
             conn.execute(
                 "UPDATE tasks SET title = ?, description = ? WHERE task_id = ? AND user_id = ?",
                 (title, description, task_id, user_id)
@@ -415,7 +407,7 @@ def edit_task(task_id):
                 user_id, task_id
             )
 
-            # Return the user to the dashboard
+            # Redirect to the dashboard
             return redirect("/dashboard")
 
         # Display the edit page
@@ -424,12 +416,11 @@ def edit_task(task_id):
     # Handle database errors
     except sqlite3.Error:
 
-        # Record the error
         logging.error("Task editing failed")
 
         return "Unable to edit task.", 500
 
-    # Always close the database connection
+    # Close the database connection
     finally:
         conn.close()
 
@@ -442,35 +433,31 @@ def delete_task(task_id):
     if "user_id" not in session:
         return redirect("/login")
 
-    # Get the logged-in user's ID
+    # Get the user's ID
     user_id = session["user_id"]
 
     # Connect to the database
-    conn = sqlite3.connect("taskhub.db")
+    conn = sqlite3.connect("taskhub_insecure.db")
 
     try:
 
-        # Delete the task only if it belongs to the logged-in user
+        # Delete the selected task
         cursor = conn.execute(
             "DELETE FROM tasks WHERE task_id = ? AND user_id = ?",
             (task_id, user_id)
         )
 
-        # Check if a task was actually deleted
+        # Check that a task was deleted
         if cursor.rowcount == 0:
 
-            # Record the unsuccessful deletion attempt
-            logging.warning(
-                "Task deletion denied or task missing. User ID: %s",
-                user_id
-            )
+            logging.warning("Task deletion denied or task missing")
 
             return "Task not found.", 404
 
-        # Save the database changes
+        # Save the changes
         conn.commit()
 
-        # Record the task deletion
+        # Record the deletion
         logging.info(
             "Task deleted. User ID: %s, Task ID: %s",
             user_id, task_id
@@ -479,16 +466,15 @@ def delete_task(task_id):
     # Handle database errors
     except sqlite3.Error:
 
-        # Record the error
         logging.error("Task deletion failed")
 
         return "Unable to delete task.", 500
 
-    # Always close the database connection
+    # Close the database connection
     finally:
         conn.close()
 
-    # Return the user to the dashboard
+    # Redirect to the dashboard
     return redirect("/dashboard")
 
 
@@ -500,35 +486,31 @@ def complete_task(task_id):
     if "user_id" not in session:
         return redirect("/login")
 
-    # Get the logged-in user's ID
+    # Get the user's ID
     user_id = session["user_id"]
 
     # Connect to the database
-    conn = sqlite3.connect("taskhub.db")
+    conn = sqlite3.connect("taskhub_insecure.db")
 
     try:
 
-        # Switch the task between complete and incomplete
+        # Switch the task completion status
         cursor = conn.execute(
             "UPDATE tasks SET completed = 1 - completed WHERE task_id = ? AND user_id = ?",
             (task_id, user_id)
         )
 
-        # Check that a task was actually updated
+        # Check that a task was updated
         if cursor.rowcount == 0:
 
-            # Record the unsuccessful update attempt
-            logging.warning(
-                "Task status update denied or task missing. User ID: %s",
-                user_id
-            )
+            logging.warning("Task status update denied or task missing")
 
             return "Task not found.", 404
 
-        # Save the updated completion status
+        # Save the changes
         conn.commit()
 
-        # Record the completion status update
+        # Record the status update
         logging.info(
             "Task status updated. User ID: %s, Task ID: %s",
             user_id, task_id
@@ -537,27 +519,38 @@ def complete_task(task_id):
     # Handle database errors
     except sqlite3.Error:
 
-        # Record the error
         logging.error("Task status update failed")
 
         return "Unable to update task.", 500
 
-    # Always close the database connection
+    # Close the database connection
     finally:
         conn.close()
 
-    # Return the user to the dashboard
+    # Redirect to the dashboard
     return redirect("/dashboard")
+
+
+# SECURITY DEMONSTRATION PAGE
+@app.route("/vulnerabilities")
+def vulnerabilities():
+
+    # Check that the user is logged in
+    if "user_id" not in session:
+        return redirect("/login")
+
+    # Display the security demonstration page
+    return render_template("vulnerabilities.html")
 
 
 # START THE APPLICATION
 if __name__ == "__main__":
 
-    # Create the database before starting the website
+    # Create the separate demonstration database
     create_database()
 
     # Record that the application has started
-    logging.info("TaskHub application started")
+    logging.info("TaskHub insecure demonstration started")
 
-    # Run the Flask application locally
-    app.run()
+    # Run the application locally
+    app.run(host="127.0.0.1", debug=False)
