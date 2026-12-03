@@ -1,0 +1,98 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <!-- Browser tab title -->
+    <title>TaskHub - Dashboard</title>
+</head>
+<body>
+
+    <!-- Application name -->
+    <h1>TaskHub</h1>
+
+    <!-- Display the user's name -->
+    <h2>Welcome, {{ name }}</h2>
+
+    <!-- Logout link -->
+    <a href="/logout">Logout</a>
+
+    <hr>
+
+    <!-- Create task section -->
+    <h2>Create a Task</h2>
+
+    <!-- Task creation form -->
+    <form method="POST" action="/add_task">
+
+        <!-- Task title -->
+        <label for="title">Title:</label><br>
+        <input type="text" id="title" name="title" required>
+        <br><br>
+
+        <!-- Task description -->
+        <label for="description">Description:</label><br>
+        <textarea id="description" name="description"></textarea>
+        <br><br>
+
+        <!-- Add task button -->
+        <button type="submit">Add Task</button>
+
+    </form>
+
+    <hr>
+
+    <!-- Existing tasks -->
+    <h2>My Tasks</h2>
+
+    <!-- Display a message if no tasks exist -->
+    {% if not tasks %}
+        <p>No tasks yet.</p>
+    {% endif %}
+
+    <!-- Loop through the user's tasks -->
+    {% for task in tasks %}
+
+        <!-- Display title and description -->
+        <h3>{{ task[1] }}</h3>
+        <p>{{ task[2] }}</p>
+
+        <!-- Display completion status -->
+        {% if task[3] == 1 %}
+            <p>Status: Completed</p>
+        {% else %}
+            <p>Status: Incomplete</p>
+        {% endif %}
+
+        <!-- Form for updating completion status -->
+        <form method="POST" action="/complete_task/{{ task[0] }}">
+
+            <!-- Display the correct button for the current status -->
+            {% if task[3] == 1 %}
+                <button type="submit">Mark Incomplete</button>
+            {% else %}
+                <button type="submit">Mark Complete</button>
+            {% endif %}
+
+        </form>
+
+        <br>
+
+        <!-- Link to edit the selected task -->
+        <a href="/edit_task/{{ task[0] }}">Edit Task</a>
+
+        <br><br>
+
+        <!-- Form for deleting the selected task -->
+        <form method="POST" action="/delete_task/{{ task[0] }}">
+
+            <!-- Delete task button -->
+            <button type="submit">Delete Task</button>
+
+        </form>
+
+        <hr>
+
+    {% endfor %}
+
+</body>
+</html>

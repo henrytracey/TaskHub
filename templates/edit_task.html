@@ -1,0 +1,38 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <!-- Browser tab title -->
+    <title>TaskHub - Edit Task</title>
+</head>
+<body>
+
+    <!-- Page headings -->
+    <h1>TaskHub</h1>
+    <h2>Edit Task</h2>
+
+    <!-- Form for updating the selected task -->
+    <form method="POST">
+
+        <!-- Display the existing task title -->
+        <label for="title">Title:</label><br>
+        <input type="text" id="title" name="title"
+               value="{{ task[1] }}" required>
+        <br><br>
+
+        <!-- Display the existing description -->
+        <label for="description">Description:</label><br>
+        <textarea id="description" name="description">{{ task[2] }}</textarea>
+        <br><br>
+
+        <!-- Save the updated task -->
+        <button type="submit">Save Changes</button>
+
+    </form>
+
+    <!-- Return to the dashboard without saving -->
+    <br>
+    <a href="/dashboard">Cancel</a>
+
+</body>
+</html>
