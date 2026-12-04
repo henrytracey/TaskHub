@@ -325,7 +325,7 @@ def add_task():
         # Enable foreign key constraints
         conn.execute("PRAGMA foreign_keys = ON")
 
-        # Insert the new task using a parameterised SQL query
+        # Insert new task using a parameterised SQL query
         cursor = conn.execute(
             "INSERT INTO tasks (user_id, title, description, completed) VALUES (?, ?, ?, ?)",
             (user_id, title, description, 0)
