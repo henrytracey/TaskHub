@@ -1,0 +1,258 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>TaskHub - Security Demonstrations</title>
+</head>
+<body>
+
+    <h1>TaskHub - Insecure Version</h1>
+
+    <h2>Security Vulnerability Demonstrations</h2>
+
+    <hr>
+
+    <!-- SQL Injection section -->
+    <h2>SQL Injection</h2>
+
+    <label>Task Title:</label>
+    <input type="text" id="sqlInput">
+
+    <button onclick="showSQL()">Search</button>
+
+    <h3>Insecure Query</h3>
+    <pre id="insecureSQL"></pre>
+
+    <h3>Secure Query</h3>
+    <pre id="secureSQL"></pre>
+
+    <hr>
+
+    <!-- Reflected XSS section -->
+    <h2>Reflected XSS</h2>
+
+    <label>Message:</label>
+    <input type="text" id="reflectedInput">
+
+    <button onclick="showReflected()">Submit</button>
+
+    <h3>Insecure Output</h3>
+    <pre id="insecureReflected"></pre>
+
+    <h3>Secure Output</h3>
+    <pre id="secureReflected"></pre>
+
+    <hr>
+
+    <!-- DOM-Based XSS section -->
+    <h2>DOM-Based XSS</h2>
+
+    <label>Message:</label>
+    <input type="text" id="domInput">
+
+    <button onclick="showDOM()">Display Message</button>
+
+    <h3>Insecure HTML Construction</h3>
+    <pre id="insecureDOM"></pre>
+
+    <h3>Secure Output</h3>
+    <p id="secureDOM"></p>
+
+    <hr>
+
+    <!-- Stored XSS section -->
+    <h2>Stored XSS</h2>
+
+    <label>Task Description:</label>
+    <input type="text" id="storedInput">
+
+    <button onclick="saveStored()">Save Description</button>
+    <button onclick="showStored()">Load Description</button>
+    <button onclick="clearStored()">Clear Description</button>
+
+    <h3>Insecure Output</h3>
+    <pre id="insecureStored"></pre>
+
+    <h3>Secure Output</h3>
+    <pre id="secureStored"></pre>
+
+    <hr>
+
+    <!-- Sensitive Data Exposure section -->
+    <h2>Sensitive Data Exposure</h2>
+
+    <!-- Button to display fictional password information -->
+    <button onclick="showExposure()">Show Password Example</button>
+
+    <!-- Display the fictional plaintext password -->
+    <h3>Insecure Password Storage</h3>
+    <pre id="insecurePassword"></pre>
+
+    <!-- Display an illustrative password hash -->
+    <h3>Secure Password Storage</h3>
+    <pre id="securePassword"></pre>
+
+    <hr>
+
+    <!-- Return to the dashboard -->
+    <a href="/dashboard">Return to Dashboard</a>
+
+    <script>
+
+        // Display the SQL query comparison
+        function showSQL() {
+
+            // Get the entered task title
+            const title = document.getElementById("sqlInput").value;
+
+            // Construct an insecure query example
+            const insecureQuery =
+                "SELECT * FROM tasks WHERE title = '" + title + "'";
+
+            // Construct a parameterised query example
+            const secureQuery =
+                "SELECT * FROM tasks WHERE title = ?";
+
+            // Display both queries without executing them
+            document.getElementById("insecureSQL").textContent =
+                insecureQuery;
+
+            document.getElementById("secureSQL").textContent =
+                secureQuery;
+        }
+
+
+        // Escape special HTML characters
+        function escapeHTML(message) {
+
+            return message
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#39;");
+        }
+
+
+        // Display the Reflected XSS comparison
+        function showReflected() {
+
+            // Get the message entered by the user
+            const message =
+                document.getElementById("reflectedInput").value;
+
+            // Construct an example of unescaped HTML
+            const insecureOutput = "<p>" + message + "</p>";
+
+            // Construct an example of escaped HTML
+            const secureOutput =
+                "<p>" + escapeHTML(message) + "</p>";
+
+            // Display the insecure example as plain text
+            document.getElementById("insecureReflected").textContent =
+                insecureOutput;
+
+            // Display the secure example
+            document.getElementById("secureReflected").textContent =
+                secureOutput;
+        }
+
+
+        // Display the DOM Based XSS comparison
+        function showDOM() {
+
+            // Get the message entered by the user
+            const message =
+                document.getElementById("domInput").value;
+
+            // Construct an example of unescaped HTML
+            const insecureHTML = "<p>" + message + "</p>";
+
+            // Display the HTML without executing it
+            document.getElementById("insecureDOM").textContent =
+                insecureHTML;
+
+            // Safely display the message using textContent
+            document.getElementById("secureDOM").textContent =
+                message;
+        }
+
+
+        // Save the task description
+        function saveStored() {
+
+            // Get the description entered by the user
+            const description =
+                document.getElementById("storedInput").value;
+
+            // Save the description in local storage
+            localStorage.setItem("demoDescription", description);
+
+            // Display the saved description
+            showStored();
+        }
+
+
+        // Retrieve and display the stored description
+        function showStored() {
+
+            // Retrieve the saved description
+            const description =
+                localStorage.getItem("demoDescription") || "";
+
+            // Construct example of unescaped stored HTML
+            const insecureOutput =
+                "<p>" + description + "</p>";
+
+            // Construct escaped version
+            const secureOutput =
+                "<p>" + escapeHTML(description) + "</p>";
+
+            // Display the insecure example as text
+            document.getElementById("insecureStored").textContent =
+                insecureOutput;
+
+            // Display the secure example
+            document.getElementById("secureStored").textContent =
+                secureOutput;
+        }
+
+
+        // Remove the stored description
+        function clearStored() {
+
+            // Delete the description from local storage
+            localStorage.removeItem("demoDescription");
+
+            // Clear the input field
+            document.getElementById("storedInput").value = "";
+
+            // Clear both output sections
+            document.getElementById("insecureStored").textContent = "";
+            document.getElementById("secureStored").textContent = "";
+        }
+
+
+        // Display the sensitive data exposure comparison
+        function showExposure() {
+
+            // Create a sample password
+            const password = "ExamplePassword123";
+
+            // Display an illustrative password hash
+            const passwordHash =
+                "scrypt:32768:8:1$[salt]$[password hash]";
+
+            // Display sample plaintext password
+            document.getElementById("insecurePassword").textContent =
+                password;
+
+            // Display the illustrative hash
+            document.getElementById("securePassword").textContent =
+                passwordHash;
+        }
+
+    </script>
+
+</body>
+</html>
