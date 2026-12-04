@@ -178,7 +178,7 @@
         }
 
 
-        // Save the fictional task description
+        // Save the task description
         function saveStored() {
 
             // Get the description entered by the user
@@ -200,11 +200,11 @@
             const description =
                 localStorage.getItem("demoDescription") || "";
 
-            // Construct an example of unescaped stored HTML
+            // Construct example of unescaped stored HTML
             const insecureOutput =
                 "<p>" + description + "</p>";
 
-            // Construct an escaped version
+            // Construct escaped version
             const secureOutput =
                 "<p>" + escapeHTML(description) + "</p>";
 

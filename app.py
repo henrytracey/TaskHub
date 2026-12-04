@@ -554,3 +554,5 @@ if __name__ == "__main__":
 
     # Run the application locally
     app.run(host="127.0.0.1", debug=False)
+
+    print(host="127.0.0.1")
